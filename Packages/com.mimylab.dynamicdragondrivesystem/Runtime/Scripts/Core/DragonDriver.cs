@@ -59,6 +59,8 @@ namespace MimyLab.DynamicDragonDriveSystem
         private float _rollSpeed = 60.0f;
         [SerializeField, Range(0.0f, 2.0f)]
         private float _updownToTurnRatio = 1.0f;
+        [SerializeField, Range(0.0f, 1.0f), Tooltip("飛行時の傾きによる上下旋回の減衰と自動旋回の強さ。0 で上下旋回を補助し自動旋回を無効化、1 で従来通り。")]
+        private float _bankInfluence = 1.0f;
         [SerializeField, Tooltip("sec"), Min(0.0f)]
         private float _inertialInputDuration = 0.3f;
         [SerializeField, Tooltip("deg/s")]
@@ -175,6 +177,7 @@ namespace MimyLab.DynamicDragonDriveSystem
         public float UpdownSpeed { get => _updownSpeed; set => _updownSpeed = Mathf.Max(value, 0.0f); }
         public float RollSpeed { get => _rollSpeed; set => _rollSpeed = Mathf.Max(value, 0.0f); }
         public float RollToTurnRatio { get => _updownToTurnRatio; set => _updownToTurnRatio = Mathf.Clamp(value, 0.0f, 2.0f); }
+        public float BankInfluence { get => _bankInfluence; set => _bankInfluence = Mathf.Clamp01(value); }
         public float NoseRotateSpeed { get => _noseRotateSpeed; set => _noseRotateSpeed = Mathf.Max(value, 0.0f); }
         public float MaxNosePitch { get => _maxNosePitch; set => _maxNosePitch = Mathf.Clamp(value, 0.0f, 89.0f); }
         public float MaxNoseYaw { get => _maxNoseYaw; set => _maxNoseYaw = Mathf.Clamp(value, 0.0f, 89.0f); }
@@ -572,12 +575,15 @@ namespace MimyLab.DynamicDragonDriveSystem
 
             pitchCorrection = 1.0f - pitchCorrection;
             float inclinationCorrection = Vector3.Dot(fixedUp, horizontalRotation * Vector3.up);
+            // 横倒しの前後（約6度）は補助を滑らかに弱め、背面飛行に移る際の急な入力反転を防ぐ
+            float pitchAssist = Mathf.SmoothStep(0.0f, 1.0f - _bankInfluence, inclinationCorrection / 0.1f);
+            inclinationCorrection = Mathf.Lerp(inclinationCorrection, 1.0f, pitchAssist);
             calculateRotation = Quaternion.AngleAxis(pitchCorrection * inclinationCorrection * pitch, horizontalRotation * Vector3.right);
             fixedRotation = calculateRotation * fixedRotation;
 
             // 本体を横旋回
             float turn = Vector3.Dot(fixedRotation * Vector3.left, Vector3.up);
-            turn *= Time.deltaTime * sign * _updownToTurnRatio * _updownSpeed;
+            turn *= Time.deltaTime * sign * _updownToTurnRatio * _updownSpeed * _bankInfluence;
             calculateRotation = Quaternion.AngleAxis(turn, Vector3.up);
             fixedRotation = calculateRotation * fixedRotation;
 
